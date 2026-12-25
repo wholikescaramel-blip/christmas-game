@@ -8,7 +8,7 @@ let refresh = () => {}; let state; let photo = null; let tab = 'photo'; let myNa
 const show = (key, make) => { if (paint(app, key, () => [lights(), make()])) scrollTo(0, 0); };
 const closed = (s) => Boolean(s.type) && s.phase !== 'final';
 
-const camera = () => { const n = el('span'); n.innerHTML = '<svg viewBox="0 0 64 52" aria-hidden="true"><path d="M20 8l4-6h16l4 6h12a6 6 0 0 1 6 6v30a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V14a6 6 0 0 1 6-6z" fill="#3a4774"/><circle cx="32" cy="28" r="13" fill="#e2e6f2"/><circle cx="32" cy="28" r="8" fill="#d8404f"/></svg>'; return n; };
+const camera = () => { const n = el('span'); n.innerHTML = '<svg viewBox="0 0 64 52" aria-hidden="true"><path d="M20 8l4-6h16l4 6h12a6 6 0 0 1 6 6v30a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V14a6 6 0 0 1 6-6z" fill="#54401f"/><circle cx="32" cy="28" r="13" fill="#ebe0c8"/><circle cx="32" cy="28" r="8" fill="#a8263b"/></svg>'; return n; };
 /** A blank print you tap to fill with a photo. */
 function slot(onPhoto) {
   const ask = 'Tap to add your photo'; const box = el('label', { class: 'photo' }, el('span', { class: 'ask' }, camera(), ask), el('input', { type: 'file', accept: 'image/*', 'aria-label': ask, onchange: async (e) => {

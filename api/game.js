@@ -224,7 +224,7 @@ export const GET = (request) => guard(async () => {
   if (q.has('qr')) {
     const host = request.headers.get('x-forwarded-host') || request.headers.get('host');
     const proto = request.headers.get('x-forwarded-proto') || 'http';
-    const svg = await QRCode.toString(`${proto}://${host}/`, { type: 'svg', margin: 1, color: { dark: '#17213f', light: '#ffffff' } });
+    const svg = await QRCode.toString(`${proto}://${host}/`, { type: 'svg', margin: 1, color: { dark: '#0b2a1e', light: '#ffffff' } });
     return new Response(svg, { headers: { 'Content-Type': 'image/svg+xml' } });
   }
   const d = await load();
