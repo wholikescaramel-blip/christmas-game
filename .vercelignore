@@ -3,3 +3,5 @@ node_modules
 test
 dev.js
 .claude
+
+*.private.txt

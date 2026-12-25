@@ -4,61 +4,67 @@ import { scene, lights, confetti } from './scene.js';
 const app = $('app'); scene();
 const fromLink = /^#join=([\w.]+)$/.exec(location.hash);
 if (fromLink) { auth.player = fromLink[1]; saved.set('player', auth.player); history.replaceState(null, '', '/'); }
-let refresh = () => {}; let state; let photo = null; let editing = false;
+let refresh = () => {}; let state; let photo = null; let tab = 'photo'; let myName = '';
 const show = (key, make) => { if (paint(app, key, () => [lights(), make()])) scrollTo(0, 0); };
 const closed = (s) => Boolean(s.type) && s.phase !== 'final';
 
 const camera = () => { const n = el('span'); n.innerHTML = '<svg viewBox="0 0 64 52" aria-hidden="true"><path d="M20 8l4-6h16l4 6h12a6 6 0 0 1 6 6v30a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V14a6 6 0 0 1 6-6z" fill="#3a4774"/><circle cx="32" cy="28" r="13" fill="#e2e6f2"/><circle cx="32" cy="28" r="8" fill="#d8404f"/></svg>'; return n; };
 /** A blank print you tap to fill with a photo. */
-function slot(onPhoto, label) {
-  const box = el('label', { class: 'photo' }, el('span', { class: 'ask' }, camera(), label), el('input', { type: 'file', accept: 'image/*', 'aria-label': label, onchange: async (e) => {
+function slot(onPhoto) {
+  const ask = 'Tap to add your photo'; const box = el('label', { class: 'photo' }, el('span', { class: 'ask' }, camera(), ask), el('input', { type: 'file', accept: 'image/*', 'aria-label': ask, onchange: async (e) => {
     const file = e.target.files[0]; if (!file) return;
-    try { const data = await shrink(file); box.querySelector('img')?.remove(); box.append(el('img', { src: data, alt: 'Your childhood photo' })); await onPhoto(data); } catch (x) { toast(x.message); }
+    try { const data = await shrink(file); box.fill(data); onPhoto(data); } catch (x) { toast(x.message); }
     e.target.value = '';
   } }));
+  box.fill = (src) => { box.querySelector('img')?.remove(); box.append(el('img', { src, alt: 'Your childhood photo' })); };
   return box;
 }
+const nameInput = () => el('input', { name: 'name', maxlength: 20, autocomplete: 'given-name', 'aria-label': 'Your name', placeholder: 'Your name', value: myName, oninput: (e) => { myName = e.target.value; } });
+async function join(withPhoto) {
+  const { token } = await act('join', { name: myName, photo: withPhoto }); auth.player = token; saved.set('player', token);
+}
+/** Runs a save with the button off, and shows any problem as a toast. */
+const submit = (work) => async (e) => {
+  e.preventDefault(); const form = e.currentTarget; const button = form.querySelector('.go');
+  if (form.elements.name && !myName.trim()) { toast('Add your name first.'); return form.elements.name.focus(); }
+  button.disabled = true;
+  try { await work(form); await refresh(); } catch (x) { toast(x.message); }
+  button.disabled = false;
+};
+const lateJoin = () => show('late', () => [el('h1', {}, 'You made it!'), el('p', { class: 'mute' }, 'Things have already started. Join in from the next round.'),
+  el('form', { onsubmit: submit(() => join(null)) }, nameInput(), el('button', { type: 'submit', class: 'go' }, 'Join in'))]);
 
-function join(s) {
-  const late = closed(s);
-  show(`join-${late}`, () => {
-    const name = el('input', { name: 'name', maxlength: 20, autocomplete: 'given-name', 'aria-label': 'Your name', placeholder: 'Write your name here' });
-    const send = el('button', { type: 'submit', class: 'go' }, late ? 'Join in' : 'Next');
-    async function go() {
-      if (!late && !photo) return toast('Tap the frame to add your photo.');
-      if (!name.value.trim()) { toast('Write your name under the photo.'); return name.focus(); }
-      send.disabled = true;
-      try { const { token } = await act('join', { name: name.value, photo: late ? null : photo }); auth.player = token; saved.set('player', token); photo = null; await refresh(); } catch (x) { toast(x.message); }
-      send.disabled = false;
-    }
-    return [el('h1', {}, late ? 'You made it!' : 'Share the rarest pic of you as a kid'), el('p', { class: 'mute' }, late ? 'Things have already started. Join in from the next round.' : 'The one nobody here has seen. No questions, no spoilers.'),
-      el('form', { onsubmit: (e) => { e.preventDefault(); go(); } },
-        el('div', { class: 'print' }, !late && slot((d) => { photo = d; }, 'Tap to add your photo'), name), send)];
-  });
+function photoTab(s, has) {
+  const save = el('button', { type: 'submit', class: 'go', hidden: Boolean(has) && !photo }, 'Save my photo');
+  const box = slot((d) => { photo = d; save.hidden = false; });
+  if (photo) box.fill(photo); else if (has) privatePhoto('me').then((u) => { if (u && !photo) box.fill(u); });
+  return el('form', { onsubmit: submit(async () => {
+    if (!photo) throw new Error('Tap the frame to add your photo.');
+    if (s.me) await act('entry', { kind: 'photo', photo }); else await join(photo);
+    photo = null; if (!state.me?.entries.lies) tab = 'lies'; toast('Photo saved.');
+  }) }, !s.me && nameInput(), el('div', { class: 'print' }, box, el('p', { class: 'hint' }, has ? 'Tap the photo to change it' : 'The one nobody here has seen')), save);
 }
-function lies(s) {
-  show('lies', () => {
-    const draft = JSON.parse(saved.get('lies') || 'null') || s.me.entries.lies || {};
-    const box = (key, label, hint) => el('label', { class: 'field' }, label, Object.assign(el('textarea', { name: key, rows: 2, maxlength: 100, placeholder: hint }), { value: draft[key] || '' }));
-    const read = (f) => Object.fromEntries(['a', 'b', 'lie'].map((k) => [k, f.elements[k].value]));
-    return [el('h1', {}, 'Two truths and a lie'), el('p', { class: 'mute' }, 'About you. Make the lie sound just as real as the truths.'),
-      el('form', { oninput: (e) => saved.set('lies', JSON.stringify(read(e.currentTarget))), onsubmit: async (e) => {
-        e.preventDefault(); const f = e.currentTarget; const b = f.querySelector('.go'); b.disabled = true;
-        try { await act('entry', { kind: 'lies', ...read(f) }); saved.set('lies', null); editing = false; await refresh(); } catch (x) { toast(x.message); }
-        b.disabled = false;
-      } }, box('a', 'A truth', 'Something true'), box('b', 'Another truth', 'Something else true'), box('lie', 'The lie', 'Something completely made up'), el('button', { type: 'submit', class: 'go' }, 'Send'))];
-  });
+function liesTab(s, has) {
+  const draft = JSON.parse(saved.get('lies') || 'null') || s.me?.entries.lies || {};
+  const box = (key, label, hint) => el('label', { class: 'field' }, label, Object.assign(el('textarea', { name: key, rows: 2, maxlength: 100, placeholder: hint }), { value: draft[key] || '' }));
+  const read = (f) => Object.fromEntries(['a', 'b', 'lie'].map((k) => [k, f.elements[k].value]));
+  return el('form', { oninput: (e) => saved.set('lies', JSON.stringify(read(e.currentTarget))), onsubmit: submit(async (f) => {
+    const entry = read(f); if (Object.values(entry).some((v) => !v.trim())) throw new Error('Fill in all three.');
+    if (!s.me) await join(null);
+    await act('entry', { kind: 'lies', ...entry });
+    saved.set('lies', null); if (!state.me?.entries.photo) tab = 'photo'; toast('Truths and lie saved.');
+  }) }, !s.me && nameInput(), box('a', 'A truth', 'Something true'), box('b', 'Another truth', 'Something else true'), box('lie', 'The lie', 'Something completely made up'), el('button', { type: 'submit', class: 'go' }, has ? 'Save changes' : 'Save my truths and lie'));
 }
-function waiting(s) {
-  if (editing || !s.me.entries.lies) return lies(s);
-  const has = s.me.entries.photo;
-  show(`wait-${has}`, () => {
-    const mine = print(null, s.me.name); const swap = el('form', { hidden: Boolean(has) }, el('div', { class: 'print' }, slot(async (d) => { await act('entry', { kind: 'photo', photo: d }); toast('Photo saved.'); await refresh(); }, has ? 'Tap to choose a new photo' : 'Tap to add your photo')));
-    if (has) privatePhoto('me').then((u) => { if (u) mine.querySelector('.photo').replaceChildren(el('img', { src: u, alt: 'Your childhood photo' })); });
-    return [el('h1', {}, `You're in, ${s.me.name}!`), el('p', { class: 'mute' }, 'Keep this page open tonight. All will be revealed.'), has && mine, swap,
-      has && el('button', { class: 'link', style: 'align-self:center', onclick: (e) => { swap.hidden = false; mine.hidden = true; e.target.hidden = true; } }, 'Use a different photo'), el('button', { class: 'link', style: 'align-self:center;margin-top:-14px', onclick: () => { editing = true; refresh(); } }, 'Edit my truths and lie'), el('p', { id: 'joined', class: 'glass' })];
+/** Before the games: one page, two tabs to fill in. */
+function lobby(s) {
+  const has = { photo: s.me?.entries.photo, lies: s.me?.entries.lies }; const done = has.photo && has.lies;
+  show(`fill-${s.me?.id}-${has.photo}-${Boolean(has.lies)}-${tab}`, () => {
+    const pick = (id, label) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === id), onclick: () => { tab = id; lobby(state); } }, has[id] ? `✓ ${label}` : label);
+    return [el('h1', {}, done ? `You're in, ${s.me.name}!` : tab === 'photo' ? 'Share the rarest pic of you as a kid' : 'Two truths and a lie'),
+      el('p', { class: 'mute' }, done ? 'Keep this page open tonight. All will be revealed.' : tab === 'photo' ? 'No questions, no spoilers.' : 'Make the lie sound just as real as the truths.'),
+      el('div', { class: 'tabs', role: 'tablist' }, pick('photo', 'Childhood pic'), pick('lies', 'Two truths, one lie')),
+      tab === 'photo' ? photoTab(s, has.photo) : liesTab(s, has.lies)];
   });
-  setText('joined', `${s.players.length} ${s.players.length === 1 ? 'person is' : 'people are'} in`);
 }
 const count = (s) => el('p', { class: 'mute' }, `${s.type === 'lies' ? 'Round' : 'Photo'} ${s.round + 1} of ${s.total}`);
 const message = (key, title, text, s) => show(key, () => [el('div', { class: 'push' }), count(s), el('h1', { class: 'pop' }, title), el('p', { class: 'mute' }, text)]);
@@ -88,9 +94,8 @@ function reveal(s) {
 setInterval(() => { if ($('left') && state?.endsAt) $('left').style.transform = `scaleX(${Math.max(0, (state.endsAt - performance.now()) / state.duration)})`; }, 100);
 refresh = follow((s) => {
   state = s;
-  if (!s.me) return join(s);
-  if (!s.type) return waiting(s);
-  editing = false;
+  if (!s.me) return closed(s) ? lateJoin() : lobby(s);
+  if (!s.type || (s.phase === 'final' && !s.board.some((x) => x.id === s.me.id))) return lobby(s);
   if (s.phase === 'ready') return message(`g-${s.run}-${s.round}`, 'Get ready…', 'The next one is coming up.', s);
   if (s.phase === 'question') return question(s);
   if (s.phase === 'reveal') return reveal(s);
