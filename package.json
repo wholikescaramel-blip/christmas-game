@@ -1,0 +1,11 @@
+{
+  "name": "christmas-game",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "engines": { "node": "24.x" },
+  "dependencies": { "qrcode": "1.5.4" }
+}
